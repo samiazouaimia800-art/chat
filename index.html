@@ -8,8 +8,19 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: sans-serif; background: #0d1117; color: #fff;
          height: 100vh; display: flex; flex-direction: column; }
-  header { padding: 14px; background: #161b22; text-align: center;
-           font-size: 18px; border-bottom: 1px solid #30363d; }
+  header { padding: 14px; background: #161b22; font-size: 18px;
+           border-bottom: 1px solid #30363d; display: flex;
+           align-items: center; gap: 10px; }
+  #title { flex: 1; text-align: center; }
+  #back { background: none; border: none; color: #fff; font-size: 22px;
+          visibility: hidden; }
+  .view { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .view.active { display: flex; }
+  #rooms { flex: 1; overflow-y: auto; padding: 12px;
+           display: flex; flex-direction: column; gap: 8px; }
+  .room { background: #21262d; padding: 14px; border-radius: 12px;
+          font-size: 17px; }
+  .empty { text-align: center; opacity: .6; margin-top: 30px; }
   #messages { flex: 1; overflow-y: auto; padding: 12px;
               display: flex; flex-direction: column; gap: 8px; }
   .msg { max-width: 80%; padding: 8px 14px; border-radius: 14px;
@@ -20,24 +31,38 @@
   form { display: flex; gap: 8px; padding: 10px; background: #161b22; }
   input { flex: 1; padding: 12px; border-radius: 20px; border: none;
           background: #0d1117; color: #fff; font-size: 16px; outline: none; }
-  button { padding: 0 18px; border: none; border-radius: 20px;
-           background: #238636; color: #fff; font-size: 16px; }
+  button.go { padding: 0 18px; border: none; border-radius: 20px;
+              background: #238636; color: #fff; font-size: 16px; }
 </style>
 </head>
 <body>
-<header>💬 دردشة الأصدقاء</header>
-<div id="messages"></div>
-<form id="form">
-  <input id="input" placeholder="اكتب رسالتك..." autocomplete="off" maxlength="500">
-  <button type="submit">إرسال</button>
-</form>
+<header>
+  <button id="back">→</button>
+  <div id="title">💬 المجموعات</div>
+</header>
+
+<div id="listView" class="view active">
+  <div id="rooms"></div>
+  <form id="roomForm">
+    <input id="roomInput" placeholder="اسم مجموعة جديدة أو موجودة..." maxlength="30" autocomplete="off">
+    <button class="go" type="submit">دخول</button>
+  </form>
+</div>
+
+<div id="chatView" class="view">
+  <div id="messages"></div>
+  <form id="form">
+    <input id="input" placeholder="اكتب رسالتك..." autocomplete="off" maxlength="500">
+    <button class="go" type="submit">إرسال</button>
+  </form>
+</div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-  import { getDatabase, ref, push, onChildAdded, query, limitToLast, serverTimestamp }
+  import { getDatabase, ref, push, set, onValue, onChildAdded, query, limitToLast, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
-  const firebaseConfig = {
+  const app = initializeApp({
     apiKey: "AIzaSyB_pWA-s_GXt8vnlzvI2bw8WJxtkTHWjmg",
     authDomain: "chat-friends-38f9f.firebaseapp.com",
     databaseURL: "https://chat-friends-38f9f-default-rtdb.firebaseio.com",
@@ -45,11 +70,8 @@
     storageBucket: "chat-friends-38f9f.firebasestorage.app",
     messagingSenderId: "801961126569",
     appId: "1:801961126569:web:ad50ed0487ec05069e97b8"
-  };
-
-  const app = initializeApp(firebaseConfig);
+  });
   const db = getDatabase(app);
-  const messagesRef = ref(db, "messages");
 
   let username = localStorage.getItem("chat_name");
   if (!username) {
@@ -57,30 +79,77 @@
     localStorage.setItem("chat_name", username);
   }
 
-  const box = document.getElementById("messages");
-  const form = document.getElementById("form");
-  const input = document.getElementById("input");
+  const $ = id => document.getElementById(id);
+  const listView = $("listView"), chatView = $("chatView");
+  const roomsBox = $("rooms"), box = $("messages");
+  const title = $("title"), back = $("back");
+  let unsub = null, currentKey = null;
 
-  onChildAdded(query(messagesRef, limitToLast(100)), snap => {
-    const m = snap.val();
-    const d = document.createElement("div");
-    d.className = "msg " + (m.name === username ? "me" : "other");
-    const n = document.createElement("div");
-    n.className = "name";
-    n.textContent = m.name;
-    const t = document.createElement("div");
-    t.textContent = m.text;
-    d.append(n, t);
-    box.appendChild(d);
-    box.scrollTop = box.scrollHeight;
+  // قائمة المجموعات
+  onValue(ref(db, "rooms"), snap => {
+    roomsBox.innerHTML = "";
+    const data = snap.val();
+    if (!data) {
+      roomsBox.innerHTML = '<div class="empty">لا توجد مجموعات بعد. أنشئ أولى المجموعات 👇</div>';
+      return;
+    }
+    Object.entries(data).forEach(([key, r]) => {
+      const d = document.createElement("div");
+      d.className = "room";
+      d.textContent = "👥 " + r.name;
+      d.onclick = () => openRoom(key, r.name);
+      roomsBox.appendChild(d);
+    });
   });
 
-  form.addEventListener("submit", e => {
+  function openRoom(key, name) {
+    currentKey = key;
+    box.innerHTML = "";
+    title.textContent = "👥 " + name;
+    back.style.visibility = "visible";
+    listView.classList.remove("active");
+    chatView.classList.add("active");
+    unsub = onChildAdded(query(ref(db, "messages/" + key), limitToLast(100)), snap => {
+      const m = snap.val();
+      const d = document.createElement("div");
+      d.className = "msg " + (m.name === username ? "me" : "other");
+      const n = document.createElement("div");
+      n.className = "name"; n.textContent = m.name;
+      const t = document.createElement("div");
+      t.textContent = m.text;
+      d.append(n, t);
+      box.appendChild(d);
+      box.scrollTop = box.scrollHeight;
+    });
+  }
+
+  back.onclick = () => {
+    if (unsub) unsub();
+    unsub = null; currentKey = null;
+    title.textContent = "💬 المجموعات";
+    back.style.visibility = "hidden";
+    chatView.classList.remove("active");
+    listView.classList.add("active");
+  };
+
+  // إنشاء أو دخول مجموعة
+  $("roomForm").addEventListener("submit", e => {
     e.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    push(messagesRef, { name: username, text, time: serverTimestamp() });
-    input.value = "";
+    const name = $("roomInput").value.trim();
+    if (!name) return;
+    const key = name.toLowerCase().replace(/[.#$\[\]\/]/g, "-");
+    set(ref(db, "rooms/" + key), { name, time: serverTimestamp() });
+    $("roomInput").value = "";
+    openRoom(key, name);
+  });
+
+  // إرسال رسالة
+  $("form").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("input").value.trim();
+    if (!text || !currentKey) return;
+    push(ref(db, "messages/" + currentKey), { name: username, text, time: serverTimestamp() });
+    $("input").value = "";
   });
 </script>
 </body>
