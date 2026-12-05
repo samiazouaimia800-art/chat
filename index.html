@@ -12,10 +12,11 @@
            font-size: 18px; border-bottom: 1px solid #30363d; }
   #messages { flex: 1; overflow-y: auto; padding: 12px;
               display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 80%; padding: 10px 14px; border-radius: 14px;
+  .msg { max-width: 80%; padding: 8px 14px; border-radius: 14px;
          word-wrap: break-word; }
+  .name { font-size: 12px; opacity: .7; margin-bottom: 2px; }
   .me { background: #238636; align-self: flex-start; }
-  .bot { background: #21262d; align-self: flex-end; }
+  .other { background: #21262d; align-self: flex-end; }
   form { display: flex; gap: 8px; padding: 10px; background: #161b22; }
   input { flex: 1; padding: 12px; border-radius: 20px; border: none;
           background: #0d1117; color: #fff; font-size: 16px; outline: none; }
@@ -24,34 +25,62 @@
 </style>
 </head>
 <body>
-<header>💬 دردشة</header>
+<header>💬 دردشة الأصدقاء</header>
 <div id="messages"></div>
 <form id="form">
-  <input id="input" placeholder="اكتب رسالتك..." autocomplete="off">
+  <input id="input" placeholder="اكتب رسالتك..." autocomplete="off" maxlength="500">
   <button type="submit">إرسال</button>
 </form>
-<script>
-  const messages = document.getElementById('messages');
-  const form = document.getElementById('form');
-  const input = document.getElementById('input');
 
-  function add(text, cls) {
-    const d = document.createElement('div');
-    d.className = 'msg ' + cls;
-    d.textContent = text;
-    messages.appendChild(d);
-    messages.scrollTop = messages.scrollHeight;
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import { getDatabase, ref, push, onChildAdded, query, limitToLast, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB_pWA-s_GXt8vnlzvI2bw8WJxtkTHWjmg",
+    authDomain: "chat-friends-38f9f.firebaseapp.com",
+    databaseURL: "https://chat-friends-38f9f-default-rtdb.firebaseio.com",
+    projectId: "chat-friends-38f9f",
+    storageBucket: "chat-friends-38f9f.firebasestorage.app",
+    messagingSenderId: "801961126569",
+    appId: "1:801961126569:web:ad50ed0487ec05069e97b8"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const messagesRef = ref(db, "messages");
+
+  let username = localStorage.getItem("chat_name");
+  if (!username) {
+    username = (prompt("ما اسمك؟") || "").trim().slice(0, 20) || "زائر";
+    localStorage.setItem("chat_name", username);
   }
 
-  add('مرحبًا! اكتب لي أي شيء 👋', 'bot');
+  const box = document.getElementById("messages");
+  const form = document.getElementById("form");
+  const input = document.getElementById("input");
 
-  form.addEventListener('submit', e => {
+  onChildAdded(query(messagesRef, limitToLast(100)), snap => {
+    const m = snap.val();
+    const d = document.createElement("div");
+    d.className = "msg " + (m.name === username ? "me" : "other");
+    const n = document.createElement("div");
+    n.className = "name";
+    n.textContent = m.name;
+    const t = document.createElement("div");
+    t.textContent = m.text;
+    d.append(n, t);
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+  });
+
+  form.addEventListener("submit", e => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
-    add(text, 'me');
-    input.value = '';
-    setTimeout(() => add('وصلتني رسالتك: ' + text, 'bot'), 500);
+    push(messagesRef, { name: username, text, time: serverTimestamp() });
+    input.value = "";
   });
 </script>
 </body>
