@@ -1,1 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #0d1117; color: #fff;
+         height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px; background: #161b22; text-align: center;
+           font-size: 18px; border-bottom: 1px solid #30363d; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px;
+              display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 80%; padding: 10px 14px; border-radius: 14px;
+         word-wrap: break-word; }
+  .me { background: #238636; align-self: flex-start; }
+  .bot { background: #21262d; align-self: flex-end; }
+  form { display: flex; gap: 8px; padding: 10px; background: #161b22; }
+  input { flex: 1; padding: 12px; border-radius: 20px; border: none;
+          background: #0d1117; color: #fff; font-size: 16px; outline: none; }
+  button { padding: 0 18px; border: none; border-radius: 20px;
+           background: #238636; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<header>💬 دردشة</header>
+<div id="messages"></div>
+<form id="form">
+  <input id="input" placeholder="اكتب رسالتك..." autocomplete="off">
+  <button type="submit">إرسال</button>
+</form>
+<script>
+  const messages = document.getElementById('messages');
+  const form = document.getElementById('form');
+  const input = document.getElementById('input');
 
+  function add(text, cls) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.textContent = text;
+    messages.appendChild(d);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  add('مرحبًا! اكتب لي أي شيء 👋', 'bot');
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    add(text, 'me');
+    input.value = '';
+    setTimeout(() => add('وصلتني رسالتك: ' + text, 'bot'), 500);
+  });
+</script>
+</body>
+</html>
